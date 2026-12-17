@@ -68,6 +68,28 @@ canvas{display:block;touch-action:none}
  </div>
 </div>
 <div id="bottom"><span id="rangeBtns"></span><span style="margin-left:auto;color:#787b86" id="clock"></span></div>
+<div id="nav">
+ <button data-screen="watch" >☆<br>Watchlist</button>
+ <button data-screen="chart" class="on">📈<br>Chart</button>
+ <button data-screen="screener">▦<br>Screener</button>
+ <button data-screen="markets">🌐<br>Markets</button>
+ <button data-screen="more">•••<br>More</button>
+</div>
+<div id="screen" style="display:none"></div>
+<style>
+#nav{display:flex;background:#1e222d;border-top:1px solid #2a2e39}
+#nav button{flex:1;padding:7px 0 9px;font-size:11px;color:#787b86;border-radius:0;line-height:1.5}
+#nav button.on{color:#2962ff;background:transparent;font-weight:700}
+#screen{position:fixed;left:0;right:0;top:0;bottom:52px;background:#131722;overflow:auto;z-index:6;padding:14px}
+#screen h2{color:#fff;margin:4px 0 12px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{color:#787b86;text-align:right;padding:8px 4px;border-bottom:1px solid #2a2e39;cursor:pointer}
+th:first-child,td:first-child{text-align:left}
+td{padding:9px 4px;border-bottom:1px solid #1e222d;text-align:right}
+tr[data-sym]{cursor:pointer}tr[data-sym]:hover{background:#1e222d}
+.card{background:#1e222d;border:1px solid #2a2e39;border-radius:10px;padding:14px;margin-bottom:10px}
+.card b{color:#fff;font-size:15px}
+</style>
 
 <div class="modal" id="symModal"><div class="sheet"><h3>Symbol Search</h3>
 <input id="search" placeholder="Search symbols…"><div id="symList"></div></div></div>
@@ -181,7 +203,7 @@ function heikin(){let out=[],po=null,pc=null;
 
 /* chart */
 function resize(){let top=$("top").offsetHeight,bot=$("bottom").offsetHeight;
- let W=innerWidth-44,H=innerHeight-top-bot;
+ let W=innerWidth-44,H=innerHeight-top-bot-52;
  cv.width=W*devicePixelRatio;cv.height=H*devicePixelRatio;
  cv.style.width=W+"px";cv.style.height=H+"px";draw()}
 addEventListener("resize",resize);
@@ -316,5 +338,50 @@ cv.addEventListener("pointerup",e=>{pointers.delete(e.pointerId);lastPinch=0;
 cv.addEventListener("pointercancel",e=>{pointers.delete(e.pointerId);lastPinch=0});
 cv.addEventListener("wheel",e=>{e.preventDefault();
  view.n=Math.min(500,Math.max(15,Math.round(view.n*(e.deltaY>0?1.1:0.9))));draw()},{passive:false});
+/* bottom navigation screens */
+document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>{
+ document.querySelectorAll("#nav button").forEach(x=>x.classList.toggle("on",x===b));
+ let s=b.dataset.screen,el=$("screen");
+ if(s==="chart"){el.style.display="none";resize();return}
+ el.style.display="block";
+ if(s==="watch")screenWatch(el);else if(s==="screener")screenScreener(el);
+ else if(s==="markets")screenMarkets(el);else screenMore(el)});
+function goChart(s){sym=s;localStorage.ov_sym=s;$("symBtn").textContent=s+" ▾";
+ drawings=JSON.parse(localStorage.getItem("ov_draw_"+s)||"[]");
+ $("screen").style.display="none";
+ document.querySelectorAll("#nav button").forEach(x=>x.classList.toggle("on",x.dataset.screen==="chart"));
+ resize();load()}
+async function tickers(){let r=await fetch("https://api.binance.com/api/v3/ticker/24hr?symbols="+encodeURIComponent(JSON.stringify(SYMBOLS.map(s=>s[0]))));return r.json()}
+async function screenWatch(el){el.innerHTML="<h2>Watchlist</h2>Loading…";
+ try{let j=await tickers();
+  el.innerHTML="<h2>Watchlist</h2><table><tr><th>Symbol</th><th>Last</th><th>Chg%</th><th>High</th><th>Low</th></tr>"+
+  j.map(t=>{let ch=+t.priceChangePercent;return `<tr data-sym="${t.symbol}"><td><b style="color:#fff">${t.symbol}</b></td><td>${fmt(+t.lastPrice)}</td><td class="${ch>=0?"up":"dn"}">${ch.toFixed(2)}%</td><td>${fmt(+t.highPrice)}</td><td>${fmt(+t.lowPrice)}</td></tr>`}).join("")+"</table>";
+  el.querySelectorAll("tr[data-sym]").forEach(r=>r.onclick=()=>goChart(r.dataset.sym))}
+ catch(e){el.innerHTML="<h2>Watchlist</h2>Network error"}}
+let scrSort="quoteVolume";
+async function screenScreener(el){el.innerHTML="<h2>Crypto Screener</h2>Loading…";
+ try{let j=await tickers();j.sort((a,b)=>+b[scrSort]-+a[scrSort]);
+  el.innerHTML="<h2>Crypto Screener</h2><p style='color:#787b86'>Tap a column to sort, tap a row to open its chart.</p>"+
+  "<table><tr><th>Symbol</th><th data-k='lastPrice'>Last</th><th data-k='priceChangePercent'>Chg%</th><th data-k='quoteVolume'>Volume</th><th data-k='count'>Trades</th></tr>"+
+  j.map(t=>{let ch=+t.priceChangePercent;return `<tr data-sym="${t.symbol}"><td><b style="color:#fff">${t.symbol}</b></td><td>${fmt(+t.lastPrice)}</td><td class="${ch>=0?"up":"dn"}">${ch.toFixed(2)}%</td><td>${fmt(+t.quoteVolume)}</td><td>${(+t.count).toLocaleString()}</td></tr>`}).join("")+"</table>";
+  el.querySelectorAll("th[data-k]").forEach(th=>th.onclick=()=>{scrSort=th.dataset.k;screenScreener(el)});
+  el.querySelectorAll("tr[data-sym]").forEach(r=>r.onclick=()=>goChart(r.dataset.sym))}
+ catch(e){el.innerHTML="<h2>Crypto Screener</h2>Network error"}}
+async function screenMarkets(el){el.innerHTML="<h2>Markets</h2>Loading…";
+ try{let j=await tickers();let gain=[...j].sort((a,b)=>b.priceChangePercent-a.priceChangePercent);
+  let card=(title,rows)=>`<div class="card"><b>${title}</b>`+rows.map(t=>{let ch=+t.priceChangePercent;
+   return `<div class="wrow" data-sym="${t.symbol}"><span>${t.symbol}</span><span>${fmt(+t.lastPrice)} <span class="${ch>=0?"up":"dn"}">${ch.toFixed(2)}%</span></span></div>`}).join("")+"</div>";
+  el.innerHTML="<h2>Markets</h2>"+card("Top Gainers (24h)",gain.slice(0,5))+card("Top Losers (24h)",gain.slice(-5).reverse())+
+   card("Most Active (volume)",[...j].sort((a,b)=>b.quoteVolume-a.quoteVolume).slice(0,5))+
+   `<div class="card"><b>Fear &amp; Greed Index</b><div id="fg">Loading…</div></div>`;
+  el.querySelectorAll("[data-sym]").forEach(r=>r.onclick=()=>goChart(r.dataset.sym));
+  fetch("https://api.alternative.me/fng/").then(r=>r.json()).then(j=>{
+   let d=j.data[0];$("fg").innerHTML=`<span style="font-size:28px;color:#fff">${d.value}</span> ${d.value_classification}`}).catch(()=>{$("fg").textContent="Unavailable"})}
+ catch(e){el.innerHTML="<h2>Markets</h2>Network error"}}
+function screenMore(el){el.innerHTML=`<h2>More</h2>
+ <div class="card"><b>OpenView 1.2.0</b><br><span style="color:#787b86">Free and open source (MIT). No login, no ads, no trackers. Unlimited drawings and indicators.</span></div>
+ <div class="card"><b>Features</b><br>Live charts · 16 symbols · 8 timeframes · 5 chart types · MA/EMA/Bollinger/VWAP/RSI/MACD · 8 drawing tools · watchlist · screener · markets · price alerts</div>
+ <div class="card"><b>Data</b><br><span style="color:#787b86">Binance public market data. For information only, not financial advice.</span></div>
+ <div class="card"><b>Source</b><br>github.com/jinhame7/openview</div>`}
 applyTheme();resize();load();
 </script></body></html>
