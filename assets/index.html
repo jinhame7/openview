@@ -1,0 +1,320 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>OpenView</title><style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+body{margin:0;background:#131722;color:#d1d4dc;font-family:-apple-system,Roboto,system-ui,sans-serif;overflow:hidden;font-size:13px}
+button,select,input{background:transparent;color:#d1d4dc;border:0;border-radius:6px;padding:6px 8px;font-size:13px;cursor:pointer}
+button:hover,button.on{background:#2a2e39;color:#fff}
+#top{display:flex;align-items:center;gap:2px;padding:4px 8px;background:#131722;border-bottom:1px solid #2a2e39;white-space:nowrap;overflow-x:auto}
+#logo{font-weight:800;color:#fff;padding-right:6px}#logo span{color:#2962ff}
+.sep{width:1px;height:20px;background:#2a2e39;margin:0 4px;flex:none}
+#symBtn{font-weight:700;color:#fff;font-size:14px}
+#priceBox{margin-left:auto;text-align:right;padding-left:8px}
+#last{font-size:15px;font-weight:700;color:#fff;line-height:1.1}#chg{font-size:11px}
+.up{color:#089981}.dn{color:#f23645}
+#main{display:flex}
+#left{width:44px;flex:none;background:#131722;border-right:1px solid #2a2e39;display:flex;flex-direction:column;align-items:center;padding:6px 0;gap:2px}
+#left button{width:36px;height:36px;font-size:16px;padding:0}
+#left button.on{background:#2962ff;color:#fff}
+#chartWrap{position:relative;flex:1}
+canvas{display:block;touch-action:none}
+#ohlc{position:absolute;left:10px;top:8px;font-size:11px;color:#787b86;pointer-events:none;line-height:1.5}
+#ohlc b{color:#d1d4dc;font-size:12px}
+#bottom{display:flex;gap:2px;padding:4px 8px;background:#131722;border-top:1px solid #2a2e39;overflow-x:auto;align-items:center}
+#bottom button.on{color:#2962ff;background:transparent;font-weight:700}
+#right{position:absolute;right:0;top:0;bottom:0;width:210px;background:#1e222d;border-left:1px solid #2a2e39;display:none;flex-direction:column;z-index:5}
+#right h4{margin:10px;font-size:12px;color:#787b86;letter-spacing:.5px}
+#watchList{overflow:auto;flex:1}
+.wrow{display:flex;justify-content:space-between;padding:8px 10px;border-bottom:1px solid #2a2e39;cursor:pointer}
+.wrow:hover{background:#2a2e39}.wrow b{color:#fff}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;z-index:9}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:75%;overflow:auto;background:#1e222d;border-radius:14px 14px 0 0;padding:14px}
+.sheet h3{margin:2px 0 10px;color:#fff}
+.row{display:flex;justify-content:space-between;align-items:center;padding:10px 4px;border-bottom:1px solid #2a2e39}
+.row button{background:#2a2e39}.row button.on{background:#2962ff;color:#fff}
+#search{width:100%;background:#131722;border:1px solid #363c4e;padding:10px;margin-bottom:8px}
+.symRow{display:flex;justify-content:space-between;padding:11px 4px;border-bottom:1px solid #2a2e39;cursor:pointer}
+.symRow b{color:#fff}
+#toast{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);background:#2a2e39;color:#fff;padding:8px 14px;border-radius:8px;display:none;z-index:20}
+</style></head><body>
+<div id="top">
+ <div id="logo">Open<span>View</span></div>
+ <button id="symBtn">BTCUSDT ▾</button><div class="sep"></div>
+ <span id="tfBtns"></span><div class="sep"></div>
+ <button id="typeBtn">▦ Candles</button>
+ <button id="indBtn">ƒx Indicators</button>
+ <button id="alertBtn">🔔 Alert</button>
+ <button id="setBtn">⚙</button>
+ <div id="priceBox"><div id="last">—</div><div id="chg"></div></div>
+</div>
+<div id="main">
+ <div id="left">
+  <button data-tool="cursor" class="on" title="Cursor">✛</button>
+  <button data-tool="trend" title="Trend line">╱</button>
+  <button data-tool="ray" title="Ray">↗</button>
+  <button data-tool="hline" title="Horizontal line">─</button>
+  <button data-tool="vline" title="Vertical line">│</button>
+  <button data-tool="rect" title="Rectangle">▭</button>
+  <button data-tool="fib" title="Fib retracement">≣</button>
+  <button data-tool="text" title="Text">T</button>
+  <div class="sep" style="width:24px;height:1px"></div>
+  <button id="undo" title="Undo">↩</button>
+  <button id="clear" title="Remove drawings">🗑</button>
+  <button id="watchBtn" title="Watchlist" style="margin-top:auto">☰</button>
+ </div>
+ <div id="chartWrap">
+  <canvas id="cv"></canvas><div id="ohlc"></div>
+  <div id="right"><h4>WATCHLIST</h4><div id="watchList"></div></div>
+ </div>
+</div>
+<div id="bottom"><span id="rangeBtns"></span><span style="margin-left:auto;color:#787b86" id="clock"></span></div>
+
+<div class="modal" id="symModal"><div class="sheet"><h3>Symbol Search</h3>
+<input id="search" placeholder="Search symbols…"><div id="symList"></div></div></div>
+<div class="modal" id="indModal"><div class="sheet"><h3>Indicators</h3><div id="indList"></div></div></div>
+<div class="modal" id="setModal"><div class="sheet"><h3>Settings</h3><div id="setList"></div></div></div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const SYMBOLS=[["BTCUSDT","Bitcoin / Tether"],["ETHUSDT","Ethereum / Tether"],["SOLUSDT","Solana / Tether"],["BNBUSDT","BNB / Tether"],["XRPUSDT","XRP / Tether"],["DOGEUSDT","Dogecoin / Tether"],["ADAUSDT","Cardano / Tether"],["LINKUSDT","Chainlink / Tether"],["AVAXUSDT","Avalanche / Tether"],["DOTUSDT","Polkadot / Tether"],["LTCUSDT","Litecoin / Tether"],["NEARUSDT","Near / Tether"],["ARBUSDT","Arbitrum / Tether"],["OPUSDT","Optimism / Tether"],["INJUSDT","Injective / Tether"],["SUIUSDT","Sui / Tether"]];
+const TFS=["1m","5m","15m","30m","1h","4h","1d","1w"];
+const TYPES=["Candles","Line","Area","Heikin Ashi","Bars"];
+let sym=localStorage.ov_sym||"BTCUSDT", tf=localStorage.ov_tf||"1h", ctype=localStorage.ov_type||"Candles";
+let candles=[], view={n:90,off:0}, tool="cursor", pending=null, ws=null, cross=null, alerts=[];
+let drawings=JSON.parse(localStorage.getItem("ov_draw_"+sym)||"[]");
+let ind=JSON.parse(localStorage.ov_ind||'{"MA20":1,"MA50":1,"EMA20":0,"BB":0,"VWAP":0,"RSI":0,"MACD":0,"VOL":1}');
+let theme=localStorage.ov_theme||"dark";
+const cv=document.getElementById("cv"),ctx=cv.getContext("2d"),$=id=>document.getElementById(id);
+function toast(m){let t=$("toast");t.textContent=m;t.style.display="block";setTimeout(()=>t.style.display="none",2200)}
+function saveDraw(){localStorage.setItem("ov_draw_"+sym,JSON.stringify(drawings))}
+function fmt(p){return p==null?"—":(+p).toLocaleString(undefined,{maximumFractionDigits:p<1?5:p<10?4:2})}
+
+/* top bar */
+$("symBtn").textContent=sym+" ▾";
+TFS.forEach(t=>{let b=document.createElement("button");b.textContent=t;if(t===tf)b.className="on";
+ b.onclick=()=>{tf=t;localStorage.ov_tf=t;document.querySelectorAll("#tfBtns button").forEach(x=>x.classList.toggle("on",x.textContent===t));load()};
+ $("tfBtns").appendChild(b)});
+$("typeBtn").textContent="▦ "+ctype;
+$("typeBtn").onclick=()=>{ctype=TYPES[(TYPES.indexOf(ctype)+1)%TYPES.length];localStorage.ov_type=ctype;$("typeBtn").textContent="▦ "+ctype;draw()};
+["1D","5D","1M","3M","6M","1Y","All"].forEach((r,i)=>{let b=document.createElement("button");b.textContent=r;
+ b.onclick=()=>{view.n=[48,90,140,220,320,420,500][i];view.off=0;draw()};$("rangeBtns").appendChild(b)});
+setInterval(()=>{$("clock").textContent=new Date().toUTCString().slice(17,25)+" UTC"},1000);
+
+/* modals */
+function openModal(id){$(id).style.display="block"}
+document.querySelectorAll(".modal").forEach(m=>m.onclick=e=>{if(e.target===m)m.style.display="none"});
+$("symBtn").onclick=()=>{renderSyms("");openModal("symModal")};
+$("search").oninput=e=>renderSyms(e.target.value.toUpperCase());
+function renderSyms(q){let l=$("symList");l.innerHTML="";
+ SYMBOLS.filter(s=>s[0].includes(q)||s[1].toUpperCase().includes(q)).forEach(s=>{
+  let d=document.createElement("div");d.className="symRow";
+  d.innerHTML=`<span><b>${s[0]}</b><br><small style="color:#787b86">${s[1]}</small></span><span>BINANCE</span>`;
+  d.onclick=()=>{sym=s[0];localStorage.ov_sym=sym;$("symBtn").textContent=sym+" ▾";
+   drawings=JSON.parse(localStorage.getItem("ov_draw_"+sym)||"[]");
+   $("symModal").style.display="none";load()};l.appendChild(d)})}
+$("indBtn").onclick=()=>{let l=$("indList");l.innerHTML="";
+ Object.keys(ind).forEach(k=>{let d=document.createElement("div");d.className="row";
+  d.innerHTML=`<span>${k}</span>`;let b=document.createElement("button");b.textContent=ind[k]?"On":"Off";
+  if(ind[k])b.className="on";
+  b.onclick=()=>{ind[k]=ind[k]?0:1;localStorage.ov_ind=JSON.stringify(ind);b.textContent=ind[k]?"On":"Off";b.className=ind[k]?"on":"";resize()};
+  d.appendChild(b);l.appendChild(d)});openModal("indModal")};
+$("setBtn").onclick=()=>{let l=$("setList");l.innerHTML="";
+ [["Theme",theme==="dark"?"Dark":"Light",()=>{theme=theme==="dark"?"light":"dark";localStorage.ov_theme=theme;applyTheme()}],
+  ["Reset drawings","Clear",()=>{drawings=[];saveDraw();draw();toast("Drawings cleared")}],
+  ["Reset view","Reset",()=>{view={n:90,off:0};draw()}]
+ ].forEach(([name,val,fn])=>{let d=document.createElement("div");d.className="row";
+  d.innerHTML=`<span>${name}</span>`;let b=document.createElement("button");b.textContent=val;
+  b.onclick=()=>{fn();$("setModal").style.display="none"};d.appendChild(b);l.appendChild(d)});
+ openModal("setModal")};
+$("alertBtn").onclick=()=>{if(!candles.length)return;let p=candles[candles.length-1].c;
+ let v=prompt("Alert when "+sym+" crosses price:",p);if(!v)return;
+ alerts.push({sym,price:+v});toast("Alert set at "+fmt(+v))};
+function applyTheme(){document.body.style.filter=theme==="light"?"invert(1) hue-rotate(180deg)":"";draw()}
+
+/* tools */
+document.querySelectorAll("[data-tool]").forEach(b=>b.onclick=()=>{tool=b.dataset.tool;pending=null;
+ document.querySelectorAll("[data-tool]").forEach(x=>x.classList.toggle("on",x===b))});
+$("undo").onclick=()=>{drawings.pop();saveDraw();draw()};
+$("clear").onclick=()=>{drawings=[];saveDraw();draw();toast("All drawings removed")};
+$("watchBtn").onclick=()=>{let w=$("right");let show=w.style.display!=="flex";
+ w.style.display=show?"flex":"none";if(show)loadWatch();resize()};
+async function loadWatch(){let l=$("watchList");l.innerHTML="";
+ for(let [s] of SYMBOLS){let d=document.createElement("div");d.className="wrow";
+  d.innerHTML=`<b>${s}</b><span>…</span>`;
+  d.onclick=()=>{sym=s;localStorage.ov_sym=s;$("symBtn").textContent=s+" ▾";
+   drawings=JSON.parse(localStorage.getItem("ov_draw_"+s)||"[]");load()};l.appendChild(d);
+  fetch(`https://api.binance.com/api/v3/ticker/24hr?symbol=${s}`).then(r=>r.json()).then(j=>{
+   let ch=+j.priceChangePercent;
+   d.innerHTML=`<b>${s}</b><span>${fmt(+j.lastPrice)} <span class="${ch>=0?"up":"dn"}">${ch.toFixed(2)}%</span></span>`}).catch(()=>{})}}
+
+/* data */
+async function load(){candles=[];draw();
+ try{let r=await fetch(`https://api.binance.com/api/v3/klines?symbol=${sym}&interval=${tf}&limit=500`);
+  candles=(await r.json()).map(k=>({t:k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]}))}
+ catch(e){$("ohlc").innerHTML="Network error — check connection"}
+ view.off=0;updatePrice();draw();connectWS()}
+function connectWS(){if(ws)try{ws.close()}catch(e){}
+ ws=new WebSocket(`wss://stream.binance.com:9443/ws/${sym.toLowerCase()}@kline_${tf}`);
+ ws.onmessage=m=>{let k=JSON.parse(m.data).k;if(!k)return;
+  let c={t:k.t,o:+k.o,h:+k.h,l:+k.l,c:+k.c,v:+k.v};
+  if(candles.length&&candles[candles.length-1].t===c.t)candles[candles.length-1]=c;else candles.push(c);
+  alerts=alerts.filter(a=>{if(a.sym===sym&&Math.abs(c.c-a.price)/a.price<0.0005){toast("🔔 "+sym+" at "+fmt(c.c));return false}return true});
+  updatePrice();draw()};
+ ws.onclose=()=>setTimeout(()=>{if(ws&&ws.readyState>1)connectWS()},3000)}
+function updatePrice(){if(!candles.length)return;let c=candles[candles.length-1],p=candles[0];
+ $("last").textContent=fmt(c.c);let ch=(c.c-p.o)/p.o*100;
+ $("chg").textContent=(ch>=0?"+":"")+ch.toFixed(2)+"%";$("chg").className=ch>=0?"up":"dn";
+ $("ohlc").innerHTML=`<b>${sym}</b> · ${tf} · BINANCE<br>O ${fmt(c.o)}&nbsp; H ${fmt(c.h)}&nbsp; L ${fmt(c.l)}&nbsp; C ${fmt(c.c)}`}
+
+/* indicators */
+function sma(p,i){if(i<p-1)return null;let s=0;for(let j=i-p+1;j<=i;j++)s+=candles[j].c;return s/p}
+function emaSeries(p){let k=2/(p+1),out=[],e=candles.length?candles[0].c:0;
+ candles.forEach((c,i)=>{e=i?c.c*k+e*(1-k):c.c;out.push(e)});return out}
+function rsiSeries(p){let out=new Array(candles.length).fill(null);let g=0,l=0;
+ for(let i=1;i<candles.length;i++){let d=candles[i].c-candles[i-1].c;
+  if(i<=p){g+=Math.max(d,0)/p;l+=Math.max(-d,0)/p;if(i===p)out[i]=100-100/(1+g/(l||1e-9))}
+  else{g=(g*(p-1)+Math.max(d,0))/p;l=(l*(p-1)+Math.max(-d,0))/p;out[i]=100-100/(1+g/(l||1e-9))}}return out}
+function heikin(){let out=[],po=null,pc=null;
+ candles.forEach(c=>{let hc=(c.o+c.h+c.l+c.c)/4,ho=po===null?c.o:(po+pc)/2;
+  out.push({t:c.t,o:ho,h:Math.max(c.h,ho,hc),l:Math.min(c.l,ho,hc),c:hc,v:c.v});po=ho;pc=hc});return out}
+
+/* chart */
+function resize(){let top=$("top").offsetHeight,bot=$("bottom").offsetHeight;
+ let W=innerWidth-44,H=innerHeight-top-bot;
+ cv.width=W*devicePixelRatio;cv.height=H*devicePixelRatio;
+ cv.style.width=W+"px";cv.style.height=H+"px";draw()}
+addEventListener("resize",resize);
+function geom(){let W=cv.width/devicePixelRatio,H=cv.height/devicePixelRatio,padR=66,padB=20;
+ let sub=(ind.RSI?70:0)+(ind.MACD?70:0),mainH=H-padB-sub;
+ let end=candles.length-view.off,start=Math.max(0,end-view.n);
+ let data=ctype==="Heikin Ashi"?heikin():candles,vis=data.slice(start,end);
+ let hi=-1e18,lo=1e18;vis.forEach(c=>{hi=Math.max(hi,c.h);lo=Math.min(lo,c.l)});
+ let m=(hi-lo)*0.07||1;hi+=m;lo-=m;
+ return{W,H,padR,padB,mainH,sub,start,end,data,vis,hi,lo,
+  x:i=>(i-start+0.5)*(W-padR)/Math.max(vis.length,1),
+  y:p=>(hi-p)/(hi-lo)*mainH,
+  invX:px=>start+px/(W-padR)*Math.max(vis.length,1)-0.5,
+  invY:py=>hi-py/mainH*(hi-lo)}}
+function line(g,vals,color){ctx.strokeStyle=color;ctx.lineWidth=1.2;ctx.beginPath();let s=false;
+ for(let i=g.start;i<g.end;i++){let v=vals[i];if(v==null)continue;
+  let x=g.x(i),y=g.y(v);s?ctx.lineTo(x,y):ctx.moveTo(x,y);s=true}ctx.stroke();ctx.lineWidth=1}
+function draw(){let g=geom();ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+ ctx.fillStyle="#131722";ctx.fillRect(0,0,g.W,g.H);
+ if(!g.vis.length){ctx.fillStyle="#787b86";ctx.font="14px Roboto";ctx.fillText("Loading "+sym+"…",20,32);return}
+ ctx.font="10px Roboto";
+ for(let i=0;i<=7;i++){let p=g.lo+(g.hi-g.lo)*i/7,y=g.y(p);
+  ctx.strokeStyle="#1e222d";ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(g.W-g.padR,y);ctx.stroke();
+  ctx.fillStyle="#787b86";ctx.fillText(fmt(p),g.W-g.padR+6,y+3)}
+ for(let k=0;k<g.vis.length;k+=Math.ceil(g.vis.length/6)){let c=g.vis[k],x=g.x(g.start+k);
+  ctx.strokeStyle="#1a1e2a";ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,g.mainH);ctx.stroke();
+  ctx.fillStyle="#787b86";let d=new Date(c.t);
+  ctx.fillText(tf.endsWith("d")||tf.endsWith("w")?d.toISOString().slice(5,10):d.toISOString().slice(11,16),x-14,g.H-g.sub-6)}
+ let bw=Math.max(1,(g.W-g.padR)/g.vis.length*0.65),vmax=Math.max(...g.vis.map(c=>c.v))||1;
+ if(ctype==="Line"||ctype==="Area"){ctx.beginPath();
+  g.vis.forEach((c,k)=>{let x=g.x(g.start+k),y=g.y(c.c);k?ctx.lineTo(x,y):ctx.moveTo(x,y)});
+  ctx.strokeStyle="#2962ff";ctx.lineWidth=1.6;ctx.stroke();ctx.lineWidth=1;
+  if(ctype==="Area"){ctx.lineTo(g.x(g.end-1),g.mainH);ctx.lineTo(g.x(g.start),g.mainH);ctx.closePath();
+   ctx.fillStyle="rgba(41,98,255,.15)";ctx.fill()}}
+ else g.vis.forEach((c,k)=>{let i=g.start+k,x=g.x(i),up=c.c>=c.o,col=up?"#089981":"#f23645";
+  if(ind.VOL){ctx.fillStyle=up?"rgba(8,153,129,.35)":"rgba(242,54,69,.35)";
+   let vh=c.v/vmax*g.mainH*0.13;ctx.fillRect(x-bw/2,g.mainH-vh,bw,vh)}
+  ctx.strokeStyle=col;ctx.beginPath();ctx.moveTo(x,g.y(c.h));ctx.lineTo(x,g.y(c.l));ctx.stroke();
+  if(ctype!=="Bars"){ctx.fillStyle=col;let y1=g.y(Math.max(c.o,c.c)),y2=g.y(Math.min(c.o,c.c));
+   ctx.fillRect(x-bw/2,y1,bw,Math.max(1,y2-y1))}});
+ if(ind.MA20)line(g,candles.map((_,i)=>sma(20,i)),"#2962ff");
+ if(ind.MA50)line(g,candles.map((_,i)=>sma(50,i)),"#ff6d00");
+ if(ind.EMA20)line(g,emaSeries(20),"#ab47bc");
+ if(ind.BB){let mid=candles.map((_,i)=>sma(20,i));
+  let up=candles.map((_,i)=>{if(mid[i]==null)return null;let s=0;
+   for(let j=i-19;j<=i;j++)s+=(candles[j].c-mid[i])**2;return mid[i]+2*Math.sqrt(s/20)});
+  let dn=candles.map((_,i)=>up[i]==null?null:2*mid[i]-up[i]);
+  line(g,up,"rgba(120,123,134,.8)");line(g,dn,"rgba(120,123,134,.8)")}
+ if(ind.VWAP){let tpv=0,tv=0,vals=candles.map(c=>{tpv+=(c.h+c.l+c.c)/3*c.v;tv+=c.v;return tpv/tv});
+  line(g,vals,"#26c6da")}
+ /* last price line */
+ let last=candles[candles.length-1],ly=g.y(last.c),up=last.c>=last.o;
+ ctx.strokeStyle=up?"#089981":"#f23645";ctx.setLineDash([3,3]);
+ ctx.beginPath();ctx.moveTo(0,ly);ctx.lineTo(g.W-g.padR,ly);ctx.stroke();ctx.setLineDash([]);
+ ctx.fillStyle=up?"#089981":"#f23645";ctx.fillRect(g.W-g.padR,ly-9,g.padR,18);
+ ctx.fillStyle="#fff";ctx.fillText(fmt(last.c),g.W-g.padR+6,ly+3);
+ /* drawings */
+ ctx.strokeStyle="#f7c948";ctx.fillStyle="rgba(247,201,72,.10)";ctx.lineWidth=1.4;
+ (pending?drawings.concat([pending]):drawings).forEach(d=>{
+  if(d.type==="hline"){let y=g.y(d.p1);ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(g.W-g.padR,y);ctx.stroke()}
+  else if(d.type==="vline"){let x=g.x(d.i1);ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,g.mainH);ctx.stroke()}
+  else if(d.type==="trend"||d.type==="ray"){ctx.beginPath();ctx.moveTo(g.x(d.i1),g.y(d.p1));
+   if(d.type==="ray"){let dx=g.x(d.i2)-g.x(d.i1),dy=g.y(d.p2)-g.y(d.p1);
+    ctx.lineTo(g.x(d.i1)+dx*20,g.y(d.p1)+dy*20)}else ctx.lineTo(g.x(d.i2),g.y(d.p2));ctx.stroke()}
+  else if(d.type==="rect"){let x1=g.x(d.i1),x2=g.x(d.i2),y1=g.y(d.p1),y2=g.y(d.p2);
+   ctx.fillRect(x1,y1,x2-x1,y2-y1);ctx.strokeRect(x1,y1,x2-x1,y2-y1)}
+  else if(d.type==="fib"){let x1=g.x(d.i1),x2=g.x(d.i2);
+   [0,.236,.382,.5,.618,.786,1].forEach(f=>{let p=d.p1+(d.p2-d.p1)*f,y=g.y(p);
+    ctx.beginPath();ctx.moveTo(x1,y);ctx.lineTo(x2,y);ctx.stroke();
+    ctx.fillStyle="#f7c948";ctx.fillText(f.toFixed(3)+"  "+fmt(p),x2+4,y+3);
+    ctx.fillStyle="rgba(247,201,72,.10)"})}
+  else if(d.type==="text"){ctx.fillStyle="#f7c948";ctx.font="13px Roboto";
+   ctx.fillText(d.text||"",g.x(d.i1),g.y(d.p1));ctx.font="10px Roboto";
+   ctx.fillStyle="rgba(247,201,72,.10)"}});
+ ctx.lineWidth=1;
+ /* subpanes */
+ let paneY=g.mainH;
+ if(ind.RSI){let r=rsiSeries(14);ctx.strokeStyle="#2a2e39";
+  ctx.beginPath();ctx.moveTo(0,paneY);ctx.lineTo(g.W-g.padR,paneY);ctx.stroke();
+  ctx.fillStyle="#787b86";ctx.fillText("RSI 14",8,paneY+12);
+  [30,70].forEach(v=>{let y=paneY+70-(v/100)*64;ctx.strokeStyle="#2a2e39";
+   ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(g.W-g.padR,y);ctx.stroke()});
+  ctx.strokeStyle="#ab47bc";ctx.beginPath();let s=false;
+  for(let i=g.start;i<g.end;i++){if(r[i]==null)continue;let x=g.x(i),y=paneY+70-(r[i]/100)*64;
+   s?ctx.lineTo(x,y):ctx.moveTo(x,y);s=true}ctx.stroke();paneY+=70}
+ if(ind.MACD){let e12=emaSeries(12),e26=emaSeries(26),macd=candles.map((_,i)=>e12[i]-e26[i]);
+  let sig=[],e=macd[0]||0,k=2/10;macd.forEach((v,i)=>{e=i?v*k+e*(1-k):v;sig.push(e)});
+  let vals=macd.slice(g.start,g.end),mx=Math.max(...vals.map(Math.abs))||1;
+  ctx.strokeStyle="#2a2e39";ctx.beginPath();ctx.moveTo(0,paneY);ctx.lineTo(g.W-g.padR,paneY);ctx.stroke();
+  ctx.fillStyle="#787b86";ctx.fillText("MACD 12,26,9",8,paneY+12);
+  let mid=paneY+38;
+  for(let i=g.start;i<g.end;i++){let h=(macd[i]-sig[i])/mx*30;
+   ctx.fillStyle=h>=0?"rgba(8,153,129,.6)":"rgba(242,54,69,.6)";
+   ctx.fillRect(g.x(i)-bw/2,mid-Math.max(h,0),bw,Math.abs(h)||1)}
+  [[macd,"#2962ff"],[sig,"#ff6d00"]].forEach(([arr,col])=>{ctx.strokeStyle=col;ctx.beginPath();let s=false;
+   for(let i=g.start;i<g.end;i++){let x=g.x(i),y=mid-arr[i]/mx*30;s?ctx.lineTo(x,y):ctx.moveTo(x,y);s=true}ctx.stroke()})}
+ if(cross){ctx.strokeStyle="#50535e";ctx.setLineDash([4,4]);
+  ctx.beginPath();ctx.moveTo(cross.x,0);ctx.lineTo(cross.x,g.mainH);
+  ctx.moveTo(0,cross.y);ctx.lineTo(g.W-g.padR,cross.y);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle="#2a2e39";ctx.fillRect(g.W-g.padR,cross.y-9,g.padR,18);
+  ctx.fillStyle="#fff";ctx.fillText(fmt(g.invY(cross.y)),g.W-g.padR+6,cross.y+3);
+  let i=Math.max(0,Math.min(candles.length-1,Math.round(g.invX(cross.x)))),c=candles[i];
+  if(c)$("ohlc").innerHTML=`<b>${sym}</b> · ${tf} · BINANCE<br>O ${fmt(c.o)}&nbsp; H ${fmt(c.h)}&nbsp; L ${fmt(c.l)}&nbsp; C ${fmt(c.c)}&nbsp; Vol ${fmt(c.v)}`}
+}
+
+/* gestures */
+let pointers=new Map(),lastPinch=0,moved=0;
+cv.addEventListener("pointerdown",e=>{cv.setPointerCapture(e.pointerId);
+ pointers.set(e.pointerId,{x:e.offsetX,y:e.offsetY});moved=0});
+cv.addEventListener("pointermove",e=>{let prev=pointers.get(e.pointerId);if(!prev)return;
+ let dx=e.offsetX-prev.x;pointers.set(e.pointerId,{x:e.offsetX,y:e.offsetY});
+ if(pointers.size===2){let pts=[...pointers.values()];
+  let d=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
+  if(lastPinch)view.n=Math.min(500,Math.max(15,Math.round(view.n*lastPinch/d)));
+  lastPinch=d;draw();return}
+ moved+=Math.abs(dx);
+ if(tool==="cursor"&&moved>4){let g=geom(),per=(g.W-g.padR)/Math.max(g.vis.length,1);
+  view.off=Math.max(0,Math.min(candles.length-15,view.off+Math.round(dx/per)));draw()}
+ else{cross={x:e.offsetX,y:e.offsetY};
+  if(pending){let g=geom();pending.i2=Math.round(g.invX(e.offsetX));pending.p2=g.invY(e.offsetY)}
+  draw()}});
+cv.addEventListener("pointerup",e=>{pointers.delete(e.pointerId);lastPinch=0;
+ if(moved>6||pointers.size)return;
+ let g=geom(),i=Math.round(g.invX(e.offsetX)),p=g.invY(e.offsetY);
+ if(tool==="hline"){drawings.push({type:"hline",p1:p});saveDraw()}
+ else if(tool==="vline"){drawings.push({type:"vline",i1:i});saveDraw()}
+ else if(tool==="text"){let t=prompt("Text:");if(t){drawings.push({type:"text",i1:i,p1:p,text:t});saveDraw()}}
+ else if(["trend","ray","rect","fib"].includes(tool)){
+  if(!pending)pending={type:tool,i1:i,p1:p,i2:i,p2:p};
+  else{pending.i2=i;pending.p2=p;drawings.push(pending);pending=null;saveDraw()}}
+ cross={x:e.offsetX,y:e.offsetY};draw()});
+cv.addEventListener("pointercancel",e=>{pointers.delete(e.pointerId);lastPinch=0});
+cv.addEventListener("wheel",e=>{e.preventDefault();
+ view.n=Math.min(500,Math.max(15,Math.round(view.n*(e.deltaY>0?1.1:0.9))));draw()},{passive:false});
+applyTheme();resize();load();
+</script></body></html>
